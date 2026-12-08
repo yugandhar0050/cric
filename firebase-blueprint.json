@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Authenticated bettor profile and wallet ledger summary.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "balanceCents": {
+          "type": "integer"
+        },
+        "totalDepositedCents": {
+          "type": "integer"
+        },
+        "totalWageredCents": {
+          "type": "integer"
+        },
+        "totalWonCents": {
+          "type": "integer"
+        },
+        "lastTxId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastBetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "balanceCents",
+        "totalDepositedCents",
+        "totalWageredCents",
+        "totalWonCents",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CricketBet": {
+      "title": "CricketBet",
+      "description": "Individual cricket exchange bet ticket linked atomically to user wallet balance.",
+      "type": "object",
+      "properties": {
+        "betId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matchTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "marketType": {
+          "type": "string",
+          "enum": [
+            "match_winner",
+            "next_over_runs",
+            "innings_total",
+            "top_batter_sixes",
+            "toss_winner"
+          ]
+        },
+        "marketLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "selectionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "side": {
+          "type": "string",
+          "enum": ["back", "lay"]
+        },
+        "odds": {
+          "type": "number"
+        },
+        "stakeCents": {
+          "type": "integer"
+        },
+        "liabilityCents": {
+          "type": "integer"
+        },
+        "potentialPayoutCents": {
+          "type": "integer"
+        },
+        "payoutCents": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "won", "lost", "cashed_out", "void"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "settledAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "betId",
+        "userId",
+        "matchId",
+        "matchTitle",
+        "marketType",
+        "marketLabel",
+        "selectionName",
+        "side",
+        "odds",
+        "stakeCents",
+        "liabilityCents",
+        "potentialPayoutCents",
+        "payoutCents",
+        "status",
+        "createdAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable deposit and withdrawal payment audit record.",
+      "type": "object",
+      "properties": {
+        "txId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["deposit", "withdrawal"]
+        },
+        "amountCents": {
+          "type": "integer"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["card", "upi", "bank_transfer"]
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["stripe", "sandbox"]
+        },
+        "receiptRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "txId",
+        "userId",
+        "type",
+        "amountCents",
+        "method",
+        "provider",
+        "receiptRef",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWallet"
+      },
+      "description": "Private user account and wallet ledger balance document."
+    },
+    "/users/{userId}/bets/{betId}": {
+      "schema": {
+        "$ref": "#/entities/CricketBet"
+      },
+      "description": "Subcollection of cricket exchange bets belonging to the authenticated user."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": {
+        "$ref": "#/entities/WalletTransaction"
+      },
+      "description": "Immutable subcollection of verified deposit and withdrawal transactions."
+    }
+  }
+}

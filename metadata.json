@@ -1,0 +1,6 @@
+{
+  "name": "CreaseLine Exchange",
+  "description": "Real-time cricket betting exchange with live match updates, multi-market odds, authenticated wallets, and secure payment processing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

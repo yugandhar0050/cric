@@ -1,0 +1,286 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserCreate(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'balanceCents',
+          'totalDepositedCents', 'totalWageredCents', 'totalWonCents',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'balanceCents',
+          'totalDepositedCents', 'totalWageredCents', 'totalWonCents',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.balanceCents is int && data.balanceCents == 0
+        && data.totalDepositedCents is int && data.totalDepositedCents == 0
+        && data.totalWageredCents is int && data.totalWageredCents == 0
+        && data.totalWonCents is int && data.totalWonCents == 0
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserUpdate(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'balanceCents',
+          'totalDepositedCents', 'totalWageredCents', 'totalWonCents',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'balanceCents',
+          'totalDepositedCents', 'totalWageredCents', 'totalWonCents',
+          'lastTxId', 'lastBetId', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == existing().uid
+        && data.uid == userId
+        && data.email == existing().email
+        && data.createdAt == existing().createdAt
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('lastTxId' in data) || isValidId(data.lastTxId))
+        && (!('lastBetId' in data) || isValidId(data.lastBetId))
+        && data.balanceCents is int && data.balanceCents >= 0 && data.balanceCents <= 100000000
+        && data.totalDepositedCents is int && data.totalDepositedCents >= existing().totalDepositedCents && data.totalDepositedCents <= 200000000
+        && data.totalWageredCents is int && data.totalWageredCents >= existing().totalWageredCents && data.totalWageredCents <= 500000000
+        && data.totalWonCents is int && data.totalWonCents >= existing().totalWonCents && data.totalWonCents <= 500000000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBetCreate(data, userId, betId) {
+      return data.keys().hasAll([
+          'betId', 'userId', 'matchId', 'matchTitle', 'marketType',
+          'marketLabel', 'selectionName', 'side', 'odds', 'stakeCents',
+          'liabilityCents', 'potentialPayoutCents', 'payoutCents', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'betId', 'userId', 'matchId', 'matchTitle', 'marketType',
+          'marketLabel', 'selectionName', 'side', 'odds', 'stakeCents',
+          'liabilityCents', 'potentialPayoutCents', 'payoutCents', 'status', 'createdAt'
+        ])
+        && isValidId(data.betId) && data.betId == betId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && isValidId(data.matchId)
+        && data.matchTitle is string && data.matchTitle.size() >= 1 && data.matchTitle.size() <= 160
+        && data.marketType in ['match_winner', 'next_over_runs', 'innings_total', 'top_batter_sixes', 'toss_winner']
+        && data.marketLabel is string && data.marketLabel.size() >= 1 && data.marketLabel.size() <= 100
+        && data.selectionName is string && data.selectionName.size() >= 1 && data.selectionName.size() <= 100
+        && data.side in ['back', 'lay']
+        && data.odds is number && data.odds >= 1.01 && data.odds <= 100.0
+        && data.stakeCents is int && data.stakeCents >= 100 && data.stakeCents <= 10000000
+        && data.liabilityCents is int && data.liabilityCents >= 100 && data.liabilityCents <= 100000000
+        && data.potentialPayoutCents is int && data.potentialPayoutCents >= 101 && data.potentialPayoutCents <= 100000000
+        && (
+          (data.side == 'back' && data.liabilityCents == data.stakeCents && data.potentialPayoutCents <= int(data.stakeCents * data.odds) + 1)
+          ||
+          (data.side == 'lay' && data.potentialPayoutCents == data.liabilityCents + data.stakeCents && data.liabilityCents <= int(data.stakeCents * (data.odds - 1.0)) + 1)
+        )
+        && data.payoutCents is int && data.payoutCents == 0
+        && data.status == 'open'
+        && data.createdAt == request.time;
+    }
+
+    function isValidBetUpdate(data, userId, betId) {
+      return data.keys().hasAll([
+          'betId', 'userId', 'matchId', 'matchTitle', 'marketType',
+          'marketLabel', 'selectionName', 'side', 'odds', 'stakeCents',
+          'liabilityCents', 'potentialPayoutCents', 'payoutCents', 'status',
+          'createdAt', 'settledAt'
+        ])
+        && data.keys().hasOnly([
+          'betId', 'userId', 'matchId', 'matchTitle', 'marketType',
+          'marketLabel', 'selectionName', 'side', 'odds', 'stakeCents',
+          'liabilityCents', 'potentialPayoutCents', 'payoutCents', 'status',
+          'createdAt', 'settledAt'
+        ])
+        && data.betId == existing().betId && data.betId == betId
+        && data.userId == existing().userId && data.userId == userId
+        && data.matchId == existing().matchId
+        && data.matchTitle == existing().matchTitle
+        && data.marketType == existing().marketType
+        && data.marketLabel == existing().marketLabel
+        && data.selectionName == existing().selectionName
+        && data.side == existing().side
+        && data.odds == existing().odds
+        && data.stakeCents == existing().stakeCents
+        && data.liabilityCents == existing().liabilityCents
+        && data.potentialPayoutCents == existing().potentialPayoutCents
+        && data.createdAt == existing().createdAt
+        && data.status in ['won', 'lost', 'cashed_out', 'void']
+        && data.payoutCents is int && data.payoutCents >= 0 && data.payoutCents <= existing().potentialPayoutCents
+        && data.settledAt == request.time;
+    }
+
+    function isValidTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'txId', 'userId', 'type', 'amountCents', 'method',
+          'provider', 'receiptRef', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'txId', 'userId', 'type', 'amountCents', 'method',
+          'provider', 'receiptRef', 'status', 'createdAt'
+        ])
+        && isValidId(data.txId) && data.txId == txId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.type in ['deposit', 'withdrawal']
+        && data.amountCents is int && data.amountCents >= 100 && data.amountCents <= 5000000
+        && data.method in ['card', 'upi', 'bank_transfer']
+        && data.provider in ['stripe', 'sandbox']
+        && data.receiptRef is string && data.receiptRef.size() >= 1 && data.receiptRef.size() <= 128
+        && data.status == 'completed'
+        && data.createdAt == request.time;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUserCreate(incoming(), userId);
+
+      allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUserUpdate(incoming(), userId) && (
+          // Action: Update Display Profile
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          ||
+          // Action: Deposit Funds (Atomic with Transaction Record)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['balanceCents', 'totalDepositedCents', 'lastTxId', 'updatedAt'])
+            && 'lastTxId' in incoming()
+            && incoming().balanceCents > existing().balanceCents
+            && (incoming().balanceCents - existing().balanceCents) <= 5000000
+            && incoming().totalDepositedCents == existing().totalDepositedCents + (incoming().balanceCents - existing().balanceCents)
+            && getAfter(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastTxId)).data.type == 'deposit'
+            && getAfter(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastTxId)).data.amountCents == (incoming().balanceCents - existing().balanceCents)
+          )
+          ||
+          // Action: Withdraw Funds (Atomic with Transaction Record)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['balanceCents', 'lastTxId', 'updatedAt'])
+            && 'lastTxId' in incoming()
+            && incoming().balanceCents < existing().balanceCents
+            && (existing().balanceCents - incoming().balanceCents) <= 5000000
+            && getAfter(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastTxId)).data.type == 'withdrawal'
+            && getAfter(/databases/$(database)/documents/users/$(userId)/transactions/$(incoming().lastTxId)).data.amountCents == (existing().balanceCents - incoming().balanceCents)
+          )
+          ||
+          // Action: Place Bet (Atomic with Open Bet Record)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['balanceCents', 'totalWageredCents', 'lastBetId', 'updatedAt'])
+            && 'lastBetId' in incoming()
+            && incoming().balanceCents < existing().balanceCents
+            && incoming().totalWageredCents == existing().totalWageredCents + (existing().balanceCents - incoming().balanceCents)
+            && getAfter(/databases/$(database)/documents/users/$(userId)/bets/$(incoming().lastBetId)).data.status == 'open'
+            && getAfter(/databases/$(database)/documents/users/$(userId)/bets/$(incoming().lastBetId)).data.liabilityCents == (existing().balanceCents - incoming().balanceCents)
+          )
+          ||
+          // Action: Settle Won / Cashed Out / Void Bet (Atomic with Bet Settlement)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['balanceCents', 'totalWonCents', 'lastBetId', 'updatedAt'])
+            && 'lastBetId' in incoming()
+            && incoming().balanceCents > existing().balanceCents
+            && incoming().totalWonCents == existing().totalWonCents + (incoming().balanceCents - existing().balanceCents)
+            && get(/databases/$(database)/documents/users/$(userId)/bets/$(incoming().lastBetId)).data.status == 'open'
+            && getAfter(/databases/$(database)/documents/users/$(userId)/bets/$(incoming().lastBetId)).data.status in ['won', 'cashed_out', 'void']
+            && getAfter(/databases/$(database)/documents/users/$(userId)/bets/$(incoming().lastBetId)).data.payoutCents == (incoming().balanceCents - existing().balanceCents)
+          )
+        );
+
+      allow delete: if false;
+
+      // Bets Subcollection
+      match /bets/{betId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(betId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(betId) && isOwner(userId)
+          && isValidBetCreate(incoming(), userId, betId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.lastBetId == betId
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.balanceCents
+             == get(/databases/$(database)/documents/users/$(userId)).data.balanceCents - incoming().liabilityCents;
+
+        allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(betId) && isOwner(userId)
+          && isValidBetUpdate(incoming(), userId, betId)
+          && existing().status == 'open'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payoutCents', 'settledAt'])
+          && (
+            (incoming().status == 'lost' && incoming().payoutCents == 0)
+            ||
+            (
+              incoming().status in ['won', 'cashed_out', 'void']
+              && incoming().payoutCents > 0
+              && getAfter(/databases/$(database)/documents/users/$(userId)).data.lastBetId == betId
+              && getAfter(/databases/$(database)/documents/users/$(userId)).data.balanceCents
+                 == get(/databases/$(database)/documents/users/$(userId)).data.balanceCents + incoming().payoutCents
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Immutable Transactions Subcollection
+      match /transactions/{txId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(txId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidId(txId) && isOwner(userId)
+          && isValidTransaction(incoming(), userId, txId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.lastTxId == txId
+          && (
+            (
+              incoming().type == 'deposit'
+              && getAfter(/databases/$(database)/documents/users/$(userId)).data.balanceCents
+                 == get(/databases/$(database)/documents/users/$(userId)).data.balanceCents + incoming().amountCents
+            )
+            ||
+            (
+              incoming().type == 'withdrawal'
+              && getAfter(/databases/$(database)/documents/users/$(userId)).data.balanceCents
+                 == get(/databases/$(database)/documents/users/$(userId)).data.balanceCents - incoming().amountCents
+            )
+          );
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}
